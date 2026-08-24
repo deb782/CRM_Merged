@@ -68,9 +68,17 @@ class AgreementService
         ]);
         $lead = $agreement->lead;
         if ($lead) {
-            $this->whatsapp->send($lead, "Your Agreement for Sale {$agreement->serial_no} is ready for e-signature. You have a {$reviewDays}-day review period.");
+            $this->whatsapp->sendAuto($lead, "Your Agreement for Sale {$agreement->serial_no} is ready for e-signature. You have a {$reviewDays}-day review period.", 'agreement_ready', [$lead->name, $agreement->serial_no, $reviewDays]);
             if ($lead->email) {
-                $this->email->send($lead, "Agreement for Sale · {$agreement->serial_no}", $agreement->body);
+                $this->email->send(
+    $lead,
+    "Your Agreement for Sale is ready",
+    "<p>Hi {$lead->name},</p>
+    <p>Your Agreement for Sale <strong>{$agreement->serial_no}</strong> is ready for review and e-signature.</p>
+    <p>You have a <strong>{$reviewDays}-day review period</strong>.</p>
+    <p>Please review the agreement carefully and contact our team if you have any questions.</p>
+    <p>Regards,<br>Central Vista Farms Team</p>"
+);
             }
             $this->activity->log($lead, 'system', 'AFS sent for e-signature', $agreement->esign_ref);
         }
@@ -103,8 +111,64 @@ class AgreementService
         ]);
         if ($agreement->lead) {
             $this->activity->log($agreement->lead, 'system', 'AFS registered', $registrationNo);
+            $this->whatsapp->sendAuto($agreement->lead, "Farm update from Central Vista Farms: Agreement registration completed, another step in the 28 acres taking shape around you. Registration No: {$registrationNo}.", 'registration_or_legal_update', ['Agreement registration completed', $registrationNo]);
+ 	    if ($agreement->lead->email) {
+    $this->email->send(
+        $agreement->lead,
+        "Registration update — Central Vista Farms",
+        "<p>Hi {$agreement->lead->name},</p>
+        <p>We have an important registration update for your Central Vista Farms property.</p>
+        <p><strong>Agreement registration has been completed.</strong></p>
+        <p><strong>Registration Number:</strong> {$registrationNo}</p>
+        <p>This is another important step in completing the legal process for your property.</p>
+        <p>Our team will continue to keep you informed as the process progresses.</p>
+        <p>Regards,<br>Central Vista Farms Team</p>"
+    );
+}
         }
         return $agreement->fresh();
+    }
+
+    /** Legal document pack dispatch (14b) — drafts + sends the AFS and a document pack to the customer. */
+    public function dispatchLegalPack(Booking $booking): array
+    {
+        $agreement = $this->generateAfs($booking);
+        if ($agreement->status === 'draft') {
+            $agreement = $this->sendForSign($agreement);
+        }
+        $booking->loadMissing(['lead', 'plot', 'project']);
+        $lead = $booking->lead;
+        $docs = [
+            'Agreement for Sale ('.$agreement->serial_no.')',
+            'Allotment Letter',
+            'Payment Schedule',
+            'RERA Disclosure & Annexures',
+        ];
+        if ($lead) {
+            $list = implode(', ', $docs);
+            $this->whatsapp->sendAuto($lead, "Dear {$lead->name}, our legal team has dispatched your Central Vista Farms property documents: {$list}. Please review and complete the e-signature within the review window.", 'legal_documents_dispatched', [$lead->name, $list]);
+            if ($lead->email) {
+                $items = implode('', array_map(fn ($d) => "<li>{$d}</li>", $docs));
+                $this->email->send(
+                    $lead,
+                    'Your Central Vista Farms legal documents',
+                    "<p>Hi {$lead->name},</p>
+                    <p>Our legal team has dispatched the following documents for your booking <strong>{$booking->booking_ref}</strong>:</p>
+                    <ul>{$items}</ul>
+                    <p>Please review each document carefully and complete the e-signature within the review window.</p>
+                    <p>Regards,<br>Central Vista Farms — Legal Team</p>"
+                );
+            }
+            $this->activity->log($lead, 'system', 'Legal documents dispatched to customer', implode(' · ', $docs));
+        }
+        app(\App\Services\NotificationService::class)->notifyPermission('crm.manage', 'legal',
+            'Legal documents dispatched · '.($lead->name ?? 'Customer'), $booking->booking_ref, '#/legal');
+
+        return [
+            'agreement' => $agreement->fresh(),
+            'documents' => $docs,
+            'dispatched_at' => now(),
+        ];
     }
 
     private function serial(): string

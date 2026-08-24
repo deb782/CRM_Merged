@@ -15,7 +15,7 @@
     <div id="cp-app"></div>
     <div id="cp-toast" class="cp-toast-wrap"></div>
     <div id="cp-modal-root"></div>
-    <script>window.CP = { API: (location.port === '8000' ? '/api/v1' : '/crm-api/v1'), asset: '{{ asset('assets') }}' };</script>
+    <script>window.CP = { API: (location.hostname.indexOf('emergentagent') !== -1 ? '/crm-api/v1' : '/api/v1'), asset: '{{ asset('assets') }}' };</script>
     <script src="{{ asset('assets/js/cp-portal.js') }}?v=3"></script>
 </body>
 </html>

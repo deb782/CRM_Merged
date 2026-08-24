@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Log;
  */
 class EngagementService
 {
-    public function __construct(private WhatsAppService $whatsapp) {}
+    public function __construct(private WhatsAppService $whatsapp, private EmailService $email) {}
 
     private const STEP_DAYS = 3;
     private const STOP_BEFORE_DAYS = 3; // nurture stops this many days before the appointment
@@ -115,6 +115,13 @@ class EngagementService
                 . ($remaining > 0 ? " (in {$remaining} day" . ($remaining === 1 ? '' : 's') . ")" : '')
                 . ". We're excited to host you! Reply here if you'd like to reschedule or have any questions. 🌱";
             $this->whatsapp->sendAuto($lead, $body, 'appointment_reminder', [$first, $when], 'engagement:' . $eng->id, [['id' => 'resched', 'title' => 'Reschedule']]);
+            if ($lead->email) {
+                $this->email->send(
+                    $lead,
+                    $eng->mode === 'google_meet' ? "Reminder: Your Central Vista Farms Google Meet" : "Reminder: Your Central Vista Farms site visit",
+                    "<p>Hi {$lead->name},</p><p>This is a reminder about your upcoming <strong>{$label}</strong>.</p><p><strong>Date & Time:</strong> {$when}</p><p>We are looking forward to connecting with you.</p><p>If you need to reschedule or have any questions, simply reply to this email.</p><p>Regards,<br>Central Vista Farms Team</p>"
+                );
+            }
         } catch (\Throwable $e) {
             Log::warning('Engagement nudge send failed for engagement ' . $eng->id . ': ' . $e->getMessage());
             return false;

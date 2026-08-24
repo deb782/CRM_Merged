@@ -61,6 +61,10 @@ class IntegrationsServiceProvider extends ServiceProvider
         } catch (\Throwable $e) {
             return; // DB not ready (e.g. during migrate) — skip.
         }
+        if (config('integrations.whatsapp.driver') === 'mock') {
+            return;
+        }
+
 
         $wa = \App\Models\Integration::liveConfig('meta_whatsapp');
         if ($wa && ! empty($wa['access_token']) && ! empty($wa['phone_number_id'])) {

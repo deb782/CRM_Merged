@@ -183,7 +183,19 @@ class SiteVisitService
         ])->save();
 
         $this->leads->transition($lead, 'site_visit_completed', 'site visit completed', true);
-        $this->activity->log($lead, 'note', 'Site visit report submitted', $data['feedback'] ?? null, [
+        $this->whatsapp->sendAuto($lead, "That felt like the start of something, didn't it? Your cost sheet's being put together right now, with you by end of day.", 'site_visit_completed_followup', ['end of day']);
+       if ($lead->email) {
+    $this->email->send(
+        $lead,
+        "Thank you for visiting Central Vista Farms",
+        "<p>Hi {$lead->name},</p>
+        <p>Thank you for taking the time to visit <strong>Central Vista Farms</strong>.</p>
+        <p>Now that you have seen the property for yourself, our team is preparing the next set of details for you, including the cost sheet.</p>
+        <p>If you have any questions about plots, The Vault, pricing, availability, or the next steps, simply reply to this email.</p>
+        <p>Regards,<br>Central Vista Farms Team</p>"
+    );
+}
+	 $this->activity->log($lead, 'note', 'Site visit report submitted', $data['feedback'] ?? null, [
             'outcome' => $data['outcome'] ?? null, 'interest' => $data['interest_level'] ?? null,
         ]);
 

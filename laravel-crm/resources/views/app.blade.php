@@ -31,14 +31,18 @@
     <div id="modal-root"></div>
 
     <script src="{{ asset('assets/vendor/drawflow.min.js') }}"></script>
-    <script>window.CRM = { API: (location.port === '8000' ? '/api/v1' : '/crm-api/v1'), asset: '{{ asset('assets') }}' };</script>
+    <script>window.CRM = { API: (location.hostname.indexOf('emergentagent') !== -1 ? '/crm-api/v1' : '/api/v1'), asset: '{{ asset('assets') }}' };</script>
     <script src="{{ asset('assets/js/api.js') }}?v=11"></script>
-    <script src="{{ asset('assets/js/dashboard.js') }}?v=18"></script>
+    <script src="{{ asset('assets/js/demo-launcher.js') }}?v=1"></script>
+    <script src="{{ asset('assets/js/dashboard.js') }}?v=19"></script>
     <script src="{{ asset('assets/js/sales-cockpit.js') }}?v=4"></script>
-    <script src="{{ asset('assets/js/leads.js') }}?v=19"></script>
+    <script src="{{ asset('assets/js/leads.js') }}?v=21"></script>
+    <script src="{{ asset('assets/js/lead-status-extension.js') }}?v=1"></script>
     <script src="{{ asset('assets/js/datepicker.js') }}?v=1"></script>
     <script src="{{ asset('assets/js/inventory.js') }}?v=12"></script>
-    <script src="{{ asset('assets/js/deals.js') }}?v=11"></script>
+    <script src="{{ asset('assets/js/deals.js') }}?v=13"></script>
+    <script src="{{ asset('assets/js/legal.js') }}?v=1"></script>
+    <script src="{{ asset('assets/js/inventory-cvf.js') }}?v=2"></script>
     <script src="{{ asset('assets/js/finance-ops.js') }}?v=2"></script>
     <script src="{{ asset('assets/js/partners-admin.js') }}?v=1"></script>
     <script src="{{ asset('assets/js/config.js') }}?v=12"></script>
@@ -59,6 +63,6 @@
     <script src="{{ asset('assets/js/forms-ui.js') }}?v=2"></script>
     <script src="{{ asset('assets/js/chatbot-ui.js') }}?v=5"></script>
     <script src="{{ asset('assets/js/webcapture.js') }}?v=2"></script>
-    <script src="{{ asset('assets/js/app.js') }}?v=38"></script>
+    <script src="{{ asset('assets/js/app.js') }}?v=40"></script>
 </body>
 </html>

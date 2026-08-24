@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\Email;
 use App\Models\Lead;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class EmailService
@@ -25,7 +25,7 @@ class EmailService
         // Spec email driver: SMTP via Laravel mailer (MAIL_MAILER). Log driver used in dev.
         $status = 'sent';
         try {
-            Log::channel('single')->info("[EMAIL] to={$lead->email} subject={$subject}\n{$body}");
+            Mail::html($body, function ($message) use ($lead, $subject) { $message->to($lead->email)->subject($subject); });
         } catch (\Throwable $e) {
             $status = 'failed';
         }

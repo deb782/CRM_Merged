@@ -114,6 +114,12 @@
     const right = el('div', { class: 'dash-right' }, kpiRow, funnelCard,
       el('div', { style: 'display:grid;grid-template-columns:1fr 1.4fr;gap:20px' }, srcCard, recent));
 
+    if (CRM.state && CRM.state.user && CRM.state.user.role === 'admin' && CRM.launchTestEnv) {
+      view.appendChild(el('div', { class: 'card', 'data-testid': 'test-env-banner', style: 'padding:14px 18px;margin-bottom:16px;display:flex;align-items:center;gap:14px;border-left:4px solid #6366f1;background:linear-gradient(90deg,rgba(99,102,241,.08),transparent)' },
+        el('i', { class: 'fa-solid fa-flask', style: 'font-size:20px;color:#6366f1' }),
+        el('div', { style: 'flex:1' }, el('b', {}, 'Demo Test Environment'), el('div', { style: 'font-size:12px;color:var(--text-3)' }, 'Open a one-click hub to sign in as any role (Admin · Sales · Accounts · CRM · Legal) for the walkthrough.')),
+        el('button', { class: 'btn btn--primary', 'data-testid': 'launch-test-env', onclick: () => CRM.launchTestEnv() }, el('i', { class: 'fa-solid fa-arrow-right-long' }), 'Launch')));
+    }
     view.appendChild(el('div', { class: 'dash-grid' }, hero, right));
     if (CRM.can && CRM.can('integrations.manage')) integrationsStrip(view);
   }

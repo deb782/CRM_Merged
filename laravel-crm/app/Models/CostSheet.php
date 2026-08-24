@@ -25,8 +25,12 @@ class CostSheet extends Model
     }
 
     public function paymentPlan()
+    {        return $this->belongsTo(PaymentPlan::class);
+    }
+
+    public function soldBy()
     {
-        return $this->belongsTo(PaymentPlan::class);
+        return $this->belongsTo(\App\Models\User::class, 'sold_by');
     }
 
     public function approvals()

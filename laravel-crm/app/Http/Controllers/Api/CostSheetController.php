@@ -16,7 +16,7 @@ class CostSheetController extends Controller
     public function index(Lead $lead)
     {
         return response()->json([
-            'cost_sheets' => $lead->costSheets()->with(['plot', 'paymentPlan', 'approvals.requester'])->latest()->get(),
+            'cost_sheets' => $lead->costSheets()->with(['plot', 'paymentPlan', 'approvals.requester', 'soldBy:id,name'])->latest()->get(),
             'proposals' => Proposal::where('lead_id', $lead->id)->latest()->get(),
         ]);
     }
@@ -32,6 +32,10 @@ class CostSheetController extends Controller
             'maintenance_charges' => 'nullable|integer|min:0',
             'other_charges' => 'nullable|integer|min:0',
             'other_label' => 'nullable|string',
+            'rate_per_sft' => 'nullable|numeric|min:1',
+            'plc_type' => 'nullable|in:none,east,corner,cv_facing,two_or_more',
+            'club_membership' => 'nullable|numeric|min:0',
+            'sold_by' => 'nullable|exists:users,id',
             'discount_pct' => 'nullable|numeric|min:0|max:100',
             'discount_amount' => 'nullable|integer|min:0',
             'discount_reason' => 'nullable|string',

@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Models\Task;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 class PaymentService
@@ -50,7 +52,12 @@ class PaymentService
         if ($booking->lead) {
             $this->activity->log($booking->lead, 'system', 'Payment received · '.$payment->receipt_no,
                 '₹'.\App\Support\Money::group($amount).' ('.$type.' · '.$payment->method.')');
-            $this->whatsapp->sendAuto($booking->lead, "Hi {$booking->lead->name}, we've received your payment of ₹".\App\Support\Money::group($amount).". Receipt: {$payment->receipt_no}. Thank you!", 'payment_received', [$booking->lead->name, \App\Support\Money::group($amount), $payment->receipt_no]);
+            $this->whatsapp->sendAuto($booking->lead, "Hi {$booking->lead->name}, we've received your payment of ₹".\App\Support\Money::group($amount).". Receipt: {$payment->receipt_no}. Thank you!", 'payment_received_confirmation', [$booking->lead->name, \App\Support\Money::group($amount), $payment->receipt_no]);
+            if ($booking->lead->email) {
+                $subject = "Payment received — thank you";
+                $body = "<p>Hi {$booking->lead->name},</p><p>We have received your payment of <strong>₹".\App\Support\Money::group($amount)."</strong>.</p><p><strong>Receipt Number:</strong> {$payment->receipt_no}</p><p>Thank you. Your payment record has been updated.</p><p>Regards,<br>Central Vista Farms Team</p>";
+                app(\App\Services\EmailService::class)->send($booking->lead, $subject, $body);
+            }
             $this->notify->notify($booking->lead->owner_id, 'payment',
                 'Payment received · ₹'.\App\Support\Money::group($amount),
                 $booking->lead->name.' · '.$payment->receipt_no, '#/collections');
@@ -72,7 +79,48 @@ class PaymentService
         if ($payment->lead) {
             $this->activity->log($payment->lead, 'system', 'Payment verified by accounts · '.$payment->receipt_no);
         }
+
+        // Accounts approval of a booking (token/EOI) payment kicks off the post-sale hand-off:
+        // confirm the booking, generate the instalment schedule, and move the customer to CRM.
+        $booking = $payment->booking;
+        if ($booking && in_array($payment->type, ['token', 'eoi'])) {
+            if (! $booking->verified_at) {
+                $booking->forceFill(['verified_at' => now(), 'verified_by' => Auth::id()])->save();
+            }
+            $this->postSales->confirmBooking($booking->fresh());
+            app(PaymentScheduleService::class)->generateSchedule($booking->fresh());
+            $this->handoffToCrm($booking->fresh(['lead']));
+        }
+
         return $payment->fresh();
+    }
+
+    /** Move an approved booking's customer from the BDM bucket to the CRM (post-sale) bucket. */
+    private function handoffToCrm(Booking $booking): void
+    {
+        $lead = $booking->lead;
+        if (! $lead) {
+            return;
+        }
+        $crmId = User::whereHas('role', fn ($q) => $q->where('slug', 'crm_head'))
+            ->where('is_active', true)->value('id');
+        if (! $crmId || (int) $lead->owner_id === (int) $crmId) {
+            return;
+        }
+        $lead->forceFill(['owner_id' => $crmId])->save();
+        Task::create([
+            'lead_id' => $lead->id,
+            'assigned_to' => $crmId,
+            'title' => 'Customer relationship onboarding: '.$lead->name,
+            'type' => 'follow_up',
+            'due_at' => now()->addDay(),
+            'priority' => 'high',
+            'meta' => ['booking_id' => $booking->id, 'handoff' => 'accounts_to_crm'],
+        ]);
+        $this->activity->log($lead, 'system', 'Handed to Customer Relationship Manager',
+            'Booking payment approved by accounts · '.$booking->booking_ref);
+        $this->notify->notify($crmId, 'handoff', 'New customer assigned · '.$lead->name,
+            $booking->booking_ref.' · payment approved by accounts', '#/collections');
     }
 
     /** Reconcile a payment against bank statement: matched -> reconciled, else discrepancy (N). */

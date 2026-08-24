@@ -21,3 +21,12 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Server-only / secrets
+.env
+.env.*
+*.bak
+*.before-*
+error_log
+storage/logs/*
+bootstrap/cache/*

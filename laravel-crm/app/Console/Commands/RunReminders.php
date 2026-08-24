@@ -46,6 +46,18 @@ class RunReminders extends Command
             $task->update(['escalated' => true, 'priority' => 'high', 'assigned_to' => $managerId ?: $task->assigned_to]);
             if ($task->lead) {
                 $activity->log($task->lead, 'system', 'Task escalated to manager (SLA breach): '.$task->title);
+                if ($task->title === 'Re-engage lost lead') {
+                    $rep = optional($task->lead->owner)->name ?: 'our team';
+                    $whatsapp->sendAuto($task->lead, "Hi {$task->lead->name}, it's {$rep} from Central Vista Farms. Wanted to reach out again as we have fresh project updates and availability. Worth a fresh look?", 're_engagement_message', [$task->lead->name, $rep, 'new project updates and availability']);
+                    if ($task->lead->email) {
+                        $email->send(
+                            $task->lead,
+                            "A quick update from Central Vista Farms",
+                            "<p>Hi {$task->lead->name},</p><p>It has been a little while since we last spoke.</p><p>We wanted to reconnect because we have fresh project updates and availability at Central Vista Farms.</p><p>If the timing is better now, we would be happy to help you take another look.</p><p>Simply reply to this email and our team will assist you.</p><p>Regards,<br>Central Vista Farms Team</p>"
+                        );
+                    }
+                    $activity->log($task->lead, 'system', '30-day re-engagement WhatsApp triggered');
+                }
             }
         }
         $this->info("Escalated {$overdue->count()} overdue task(s).");
@@ -72,9 +84,30 @@ class RunReminders extends Command
                 if ($minsAway <= $w && $minsAway >= 0 && ! in_array($tag, $sent) && $v->lead) {
                     $first = explode(' ', trim((string) $v->lead->name))[0] ?: 'there';
                     $mp = $v->meeting_point ?: 'the sales office';
-                    $whatsapp->sendAuto($v->lead, "Reminder: your site visit is on {$when} (in about {$human($w)}). Meeting point: {$mp}.", 'site_visit_reminder', [$first, $when, $mp]);
-                    if ($v->lead->email && $w >= 240) $email->send($v->lead, 'Reminder: your upcoming site visit', "See you on {$when} at ".($v->meeting_point ?: 'the sales office').".");
-                    $sent[] = $tag; $v->update(['reminders_sent' => $sent]); $rSent++;
+                    $siteVisitTemplate = $w >= 1440 ? 'site_visit_reminder_24h' : 'site_visit_reminder_same_day';
+                    $whatsapp->sendAuto($v->lead, "Reminder: your site visit is on {$when} (in about {$human($w)}). Meeting point: {$mp}.", $siteVisitTemplate, [$first, $when, $mp]);
+                    if ($v->lead->email) {
+    $visitSubject = $w >= 1440
+        ? "Reminder: Your Central Vista Farms visit is tomorrow"
+        : "See you today at Central Vista Farms";
+
+    $visitBody = $w >= 1440
+        ? "<p>Hi {$v->lead->name},</p>
+           <p>Just a reminder that your Central Vista Farms site visit is tomorrow.</p>
+           <p><strong>Visit:</strong> {$when}</p>
+           <p><strong>Meeting Point:</strong> {$mp}</p>
+           <p>You will be able to experience the land and The Vault for yourself.</p>
+           <p>We look forward to seeing you.</p>
+           <p>Regards,<br>Central Vista Farms Team</p>"
+        : "<p>Hi {$v->lead->name},</p>
+           <p>We are looking forward to seeing you today at Central Vista Farms.</p>
+           <p><strong>Visit:</strong> {$when}</p>
+           <p><strong>Meeting Point:</strong> {$mp}</p>
+           <p>Safe travels and see you soon.</p>
+           <p>Regards,<br>Central Vista Farms Team</p>";
+
+    $email->send($v->lead, $visitSubject, $visitBody);
+}                   $sent[] = $tag; $v->update(['reminders_sent' => $sent]); $rSent++;
                 }
             }
         }
@@ -96,7 +129,14 @@ class RunReminders extends Command
             ->with('lead')->get();
         foreach ($pendingDocs as $doc) {
             if ($doc->lead) {
-                $whatsapp->sendAuto($doc->lead, "Reminder: please share your {$doc->name} to complete your booking documentation.", 'document_reminder', [$doc->lead->name, $doc->name]);
+                $whatsapp->sendAuto($doc->lead, "Reminder: please share your {$doc->name} to complete your booking documentation.", 'document_pending_reminder', [$doc->lead->name, $doc->name]);
+                if ($doc->lead->email) {
+                    $email->send(
+                        $doc->lead,
+                        "Document required for your Central Vista Farms booking",
+                        "<p>Hi {$doc->lead->name},</p><p>This is a reminder regarding the documentation required for your Central Vista Farms booking.</p><p><strong>Pending Document:</strong> {$doc->name}</p><p>Please share the document with our team so we can continue processing your booking without delay.</p><p>If you have already submitted this document, please disregard this reminder.</p><p>Regards,<br>Central Vista Farms Team</p>"
+                    );
+                }
                 $activity->log($doc->lead, 'system', 'Document reminder sent', $doc->name);
             }
             $doc->update(['reminded' => true]);
@@ -117,7 +157,11 @@ class RunReminders extends Command
                 foreach ($reminderDays as $d) {
                     if ($daysToDue <= $d && ! in_array('d'.$d, $sent)) {
                         if ($m->lead) {
-                            $whatsapp->sendAuto($m->lead, "Payment reminder: '{$m->label}' of ₹".\App\Support\Money::group($m->outstanding())." is due on ".$m->due_at->format('d M Y').".", 'payment_reminder', [$m->lead->name, $m->label, \App\Support\Money::group($m->outstanding()), $m->due_at->format('d M Y')]);
+                            $paymentTemplate = $daysToDue === 0 ? 'payment_due_today' : 'payment_due_reminder';
+                            $whatsapp->sendAuto($m->lead, "Payment reminder: '{$m->label}' of ₹".\App\Support\Money::group($m->outstanding())." is due on ".$m->due_at->format('d M Y').".", $paymentTemplate, [$m->lead->name, $m->label, \App\Support\Money::group($m->outstanding()), $m->due_at->format('d M Y')]);
+                            $paymentSubject = $daysToDue === 0 ? "Payment due today — Central Vista Farms" : "Upcoming payment reminder — Central Vista Farms";
+                            $paymentBody = "<p>Hi {$m->lead->name},</p><p>This is a reminder regarding your Central Vista Farms payment.</p><p><strong>Payment Stage:</strong> {$m->label}<br><strong>Amount Due:</strong> ₹".\App\Support\Money::group($m->outstanding())."<br><strong>Due Date:</strong> ".$m->due_at->format("d M Y")."</p><p>Please contact our team if you need any clarification.</p><p>Regards,<br>Central Vista Farms Team</p>";
+                            if ($m->lead->email) $email->send($m->lead, $paymentSubject, $paymentBody);
                         }
                         $sent[] = 'd'.$d; $mRem++;
                         break;
@@ -132,7 +176,10 @@ class RunReminders extends Command
                 if (! in_array('nudge', $sent) && $m->lead) {
                     $link = optional($m->booking)->payment_link;
                     $whatsapp->sendAuto($m->lead, "Hi {$m->lead->name}, a gentle reminder — your '{$m->label}' payment of ₹".\App\Support\Money::group($m->outstanding())." is now due."
-                        .($link ? " You can pay securely here: {$link}" : ' Please reach out to complete it.'), 'payment_overdue', [$m->lead->name, $m->label, \App\Support\Money::group($m->outstanding()), $link ?: 'contact us']);
+                        .($link ? " You can pay securely here: {$link}" : ' Please reach out to complete it.'), 'payment_overdue_reminder', [$m->lead->name, $m->label, \App\Support\Money::group($m->outstanding()), $link ?: 'contact us']);
+                    $overdueSubject = "Payment overdue reminder — Central Vista Farms";
+                    $overdueBody = "<p>Hi {$m->lead->name},</p><p>Our records indicate that your <strong>{$m->label}</strong> payment is currently overdue.</p><p><strong>Outstanding Amount:</strong> ₹".\App\Support\Money::group($m->outstanding())."</p>".($link ? "<p>You can complete the payment here: {$link}</p>" : "")."<p>If you have already made this payment, please disregard this message or share the payment details with our team.</p><p>Regards,<br>Central Vista Farms Team</p>";
+                    if ($m->lead->email) $email->send($m->lead, $overdueSubject, $overdueBody);
                     $activity->log($m->lead, 'system', 'Overdue payment nudge sent', $m->label);
                     $sent[] = 'nudge';
                     $m->update(['reminders_sent' => $sent]);

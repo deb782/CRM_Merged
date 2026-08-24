@@ -97,7 +97,17 @@ class PostSalesService
         if ($lead) {
             $this->whatsapp->sendAuto($lead, "Welcome aboard, {$lead->name}! Your booking {$booking->booking_ref} is confirmed. Ref: {$serial}", 'welcome_customer', [$lead->name, $booking->booking_ref]);
             if ($lead->email) {
-                $this->email->send($lead, "Welcome · {$booking->booking_ref}", $body);
+                $this->email->send(
+    $lead,
+    "Welcome to Central Vista Farms",
+    "<p>Hi {$lead->name},</p>
+    <p>Welcome aboard.</p>
+    <p>Your booking at <strong>Central Vista Farms</strong> is now confirmed.</p>
+    <p><strong>Booking Reference:</strong> {$booking->booking_ref}</p>
+    <p><strong>Welcome Letter Reference:</strong> {$serial}</p>
+    <p>Our post-sales team will guide you through documentation, payments, agreement formalities, and the next steps.</p>
+    <p>Regards,<br>Central Vista Farms Team</p>"
+);
             }
             $letter->update(['status' => 'sent', 'sent_at' => now(), 'sent_via' => $lead->email ? 'whatsapp+email' : 'whatsapp']);
             $this->activity->log($lead, 'system', 'Welcome letter sent', $serial);
@@ -135,7 +145,17 @@ class PostSalesService
         if ($lead) {
             $this->whatsapp->sendAuto($lead, "Congratulations {$lead->name}! Your allotment is confirmed (Ref: {$serial}).", 'allotment_confirmed', [$lead->name, $serial]);
             if ($lead->email) {
-                $this->email->send($lead, "Allotment Letter · {$booking->booking_ref}", $body);
+               $this->email->send(
+    $lead,
+    "Your Central Vista Farms allotment is confirmed",
+    "<p>Hi {$lead->name},</p>
+    <p><strong>Congratulations.</strong> Your allotment at Central Vista Farms has been confirmed.</p>
+    <p><strong>Allotment Reference:</strong> {$serial}</p>
+    <p><strong>Booking Reference:</strong> {$booking->booking_ref}</p>
+    <p>The Agreement for Sale will follow for your review and execution.</p>
+    <p>Our team will keep you updated as the documentation progresses.</p>
+    <p>Regards,<br>Central Vista Farms Team</p>"
+);
             }
             $letter->update(['status' => 'sent', 'sent_at' => now(), 'sent_via' => $lead->email ? 'whatsapp+email' : 'whatsapp']);
             $this->activity->log($lead, 'system', 'Allotment letter sent', $serial);

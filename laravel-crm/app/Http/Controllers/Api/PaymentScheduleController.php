@@ -34,8 +34,15 @@ class PaymentScheduleController extends Controller
             'amount' => 'nullable|integer|min:1',
             'method' => 'nullable|in:online,razorpay,cheque,neft,upi,cash',
             'reference' => 'nullable|string',
+            'received_at' => 'nullable|date',
+            'notes' => 'nullable|string|max:500',
         ]);
         return response()->json(['milestone' => $this->service->recordMilestonePayment($milestone, $data)]);
+    }
+
+    public function unpay(PaymentMilestone $milestone)
+    {
+        return response()->json(['milestone' => $this->service->unpayMilestone($milestone)]);
     }
 
     public function collections()

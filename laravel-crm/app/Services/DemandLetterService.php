@@ -61,10 +61,22 @@ class DemandLetterService
             ." is overdue by {$letter->days_overdue} day(s). With late interest ₹".\App\Support\Money::group($letter->late_interest)
             .", total payable is ₹".\App\Support\Money::group($letter->total_due).". Please pay at the earliest.";
         if ($lead && str_contains($via, 'whatsapp')) {
-            $this->whatsapp->sendAuto($lead, $msg, 'demand_notice', [$lead->name, \App\Support\Money::group($letter->total_due), $letter->days_overdue.' day(s)']);
+            $this->whatsapp->sendAuto($lead, $msg, 'demand_letter_notification', [$lead->name, \App\Support\Money::group($letter->total_due), $letter->days_overdue.' day(s)']);
         }
         if ($lead && $lead->email && str_contains($via, 'email')) {
-            $this->email->send($lead, "Demand Notice · {$letter->serial_no}", $msg);
+            $this->email->send(
+    $lead,
+    "Payment notice — Central Vista Farms",
+    "<p>Hi {$lead->name},</p>
+    <p>A payment notice has been generated for your Central Vista Farms booking.</p>
+    <p><strong>Demand Notice:</strong> {$letter->serial_no}</p>
+    <p><strong>Amount Due:</strong> ₹".\App\Support\Money::group($letter->amount_due)."</p>
+    <p><strong>Late Interest:</strong> ₹".\App\Support\Money::group($letter->late_interest)."</p>
+    <p><strong>Total Payable:</strong> ₹".\App\Support\Money::group($letter->total_due)."</p>
+    <p><strong>Overdue Period:</strong> {$letter->days_overdue} day(s)</p>
+    <p>Please review the notice and contact our team if you require clarification.</p>
+    <p>Regards,<br>Central Vista Farms Team</p>"
+);
         }
         $letter->update([
             'delivered_via' => $via,

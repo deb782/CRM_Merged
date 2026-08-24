@@ -67,7 +67,7 @@ Route::prefix('v1')->group(function () {
     // Public website Form Builder + Chatbot (embeddable on external sites; CORS enabled)
     Route::middleware(['form-cors', 'throttle:120,1'])->group(function () {
         Route::get('public/forms/{slug}/schema',  [\App\Http\Controllers\Api\FormBuilderController::class, 'schema']);
-        Route::post('public/forms/{slug}/submit', [\App\Http\Controllers\Api\FormBuilderController::class, 'submit']);
+        Route::get('public/cost-sheet/{token}/pdf', [\App\Http\Controllers\Api\CostSheetPdfController::class, 'publicDownload']);        Route::post('public/forms/{slug}/submit', [\App\Http\Controllers\Api\FormBuilderController::class, 'submit']);
         Route::options('public/forms/{slug}/{any?}', fn () => response('', 204))->where('any', '.*');
 
         Route::get ('public/chatbots/{slug}/config',                       [\App\Http\Controllers\Api\ChatbotController::class, 'publicConfig']);
@@ -247,6 +247,11 @@ Route::prefix('v1')->group(function () {
         Route::put('plots/{plot}', [InventoryController::class, 'updatePlot'])->middleware('permission:projects.manage');
         Route::delete('plots/{plot}', [InventoryController::class, 'destroyPlot'])->middleware('permission:projects.manage');
 
+        // CVF post-sales calculations: inventory import + live cost-sheet/schedule preview
+        Route::get('cvf/plots', [\App\Http\Controllers\Api\CvfCostSheetController::class, 'plots']);
+        Route::post('cost-sheet/preview', [\App\Http\Controllers\Api\CvfCostSheetController::class, 'preview']);
+        Route::post('plots/import', [\App\Http\Controllers\Api\InventoryImportController::class, 'import'])->middleware('permission:projects.manage');
+
         // --- Finance & Operations: Expenses (two-stage approval) ---
         Route::get('expenses', [\App\Http\Controllers\Api\ExpenseController::class, 'index'])->middleware('permission:expenses.view');
         Route::get('expenses/summary', [\App\Http\Controllers\Api\ExpenseController::class, 'summary'])->middleware('permission:expenses.view');
@@ -286,6 +291,9 @@ Route::prefix('v1')->group(function () {
         Route::get('leads/{lead}/cost-sheets', [CostSheetController::class, 'index']);
         Route::post('leads/{lead}/cost-sheets', [CostSheetController::class, 'store'])->middleware('permission:leads.edit');
         Route::get('cost-sheets/{costSheet}', [CostSheetController::class, 'show']);
+        Route::get('cost-sheets/{costSheet}/pdf', [\App\Http\Controllers\Api\CostSheetPdfController::class, 'download']);
+        Route::get('cost-sheets/{costSheet}/excel', [\App\Http\Controllers\Api\CostSheetExcelController::class, 'download']);
+        Route::get('reps', [\App\Http\Controllers\Api\CvfCostSheetController::class, 'reps']);
         Route::post('cost-sheets/{costSheet}/select-plan', [CostSheetController::class, 'selectPlan']);
         Route::post('cost-sheets/{costSheet}/share', [CostSheetController::class, 'share']);
         Route::post('cost-sheets/{costSheet}/proposal', [CostSheetController::class, 'generateProposal']);
@@ -327,6 +335,7 @@ Route::prefix('v1')->group(function () {
         Route::get('bookings/{booking}/milestones', [PaymentScheduleController::class, 'index']);
         Route::post('bookings/{booking}/milestones/generate', [PaymentScheduleController::class, 'generate'])->middleware('permission:postsales.manage');
         Route::post('milestones/{milestone}/pay', [PaymentScheduleController::class, 'pay'])->middleware('permission:postsales.manage');
+        Route::post('milestones/{milestone}/unpay', [PaymentScheduleController::class, 'unpay'])->middleware('permission:postsales.manage');
 
         // Allotment & Agreement for Sale + mock e-sign (Section O)
         Route::get('bookings/{booking}/agreements', [AgreementController::class, 'index']);
@@ -341,6 +350,13 @@ Route::prefix('v1')->group(function () {
         Route::post('milestones/{milestone}/demand-letter', [DemandLetterController::class, 'generate'])->middleware('permission:postsales.manage');
         Route::post('demand-letters/{demandLetter}/deliver', [DemandLetterController::class, 'deliver'])->middleware('permission:postsales.manage');
         Route::post('demand-letters/{demandLetter}/escalate', [DemandLetterController::class, 'escalate'])->middleware('permission:postsales.manage');
+
+        // Legal document dispatch (Section 14b) — Legal team sends the document pack to the customer.
+        Route::middleware('permission:legal.manage')->group(function () {
+            Route::get('legal/bookings', [\App\Http\Controllers\Api\LegalController::class, 'bookings']);
+            Route::get('bookings/{booking}/legal', [\App\Http\Controllers\Api\LegalController::class, 'index']);
+            Route::post('bookings/{booking}/legal/dispatch', [\App\Http\Controllers\Api\LegalController::class, 'dispatch']);
+        });
 
         // Config (admin)
         Route::get('scoring-rules', [ScoringController::class, 'index']);

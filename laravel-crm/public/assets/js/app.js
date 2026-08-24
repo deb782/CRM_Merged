@@ -24,6 +24,8 @@
       { route: 'bookings', icon: 'fa-file-contract', name: 'Bookings' },
       { route: 'collections', icon: 'fa-indian-rupee-sign', name: 'Collections' },
       { route: 'demands', icon: 'fa-file-invoice-dollar', name: 'Demand Letters' },
+      { route: 'legal', icon: 'fa-scale-balanced', name: 'Legal Docs', perm: 'legal.view' },
+      { route: 'cvfcalc', icon: 'fa-calculator', name: 'Inventory & Pricing', perm: 'leads.view' },
       { route: 'approvals', icon: 'fa-gavel', name: 'Discount Approvals', perm: 'discounts.approve' },
     ]},
     { label: 'Finance & Operations', perm: 'expenses.view', items: [
@@ -81,15 +83,17 @@
   const ROLE_NAV = {
     accounts_head:    ['dashboard', 'leads', 'bookings', 'collections', 'demands', 'approvals', 'finance', 'expenses', 'stockBook', 'profile'],
     accounts_support: ['dashboard', 'leads', 'bookings', 'collections', 'demands', 'expenses', 'profile'],
-    crm_head:         ['dashboard', 'tasks', 'leads', 'bookings', 'collections', 'demands', 'profile'],
+    crm_head:         ['dashboard', 'tasks', 'leads', 'bookings', 'collections', 'demands', 'cvfcalc', 'profile'],
     crm_support:      ['dashboard', 'tasks', 'leads', 'profile'],
+    legal_head:       ['dashboard', 'leads', 'legal', 'profile'],
+    legal_support:    ['dashboard', 'leads', 'legal', 'profile'],
   };
   function navAllowed(route) {
     const list = ROLE_NAV[state.user && state.user.role];
     return !list || list.includes(route);
   }
 
-  const TITLES = { dashboard: 'Dashboard', leads: 'Leads', pipeline: 'Pipeline', opportunities: 'Opportunity Pipeline', inventory: 'Inventory', visits: 'Site Visits', bookings: 'Bookings', collections: 'Collections', demands: 'Demand Letters', callList: 'Prioritized Call List', tasks: 'Tasks', import: 'Bulk Import', approvals: 'Discount Approvals', plans: 'Payment Plans', scoring: 'Lead Scoring Rules', automation: 'Automation Rules', templates: 'Message Templates', partners: 'Channel Partners', commissions: 'Commissions', slaBoard: 'SLA Heat-Board', chatbot: 'Website Chat Widget', inbox: 'WhatsApp Inbox', broadcasts: 'WhatsApp Broadcasts', waAutomations: 'WhatsApp Auto-Replies', waTemplates: 'WhatsApp Templates', waAnalytics: 'WhatsApp Analytics', waCanned: 'WhatsApp Canned Replies', emailTemplates: 'Email Templates', emailCampaigns: 'Email Campaigns', emailDesign: 'Email Template Designer', preview: 'Preview Roles', onboarding: 'Welcome & Setup', workflows: 'Lead Journey Builder', journeyMsgs: 'Journey Stage Messages', health: 'System & Integration Health', audit: 'Audit Log', users: 'Users & Roles', portal: 'Partner Portal', profile: 'Account Settings', access: 'Roles & Access', integrations: 'Integrations', reports: 'Reports & Analytics', webforms: 'Website Form Builder', webchatbot: 'Website Chatbot Builder' };
+  const TITLES = { dashboard: 'Dashboard', leads: 'Leads', pipeline: 'Pipeline', opportunities: 'Opportunity Pipeline', inventory: 'Inventory', visits: 'Site Visits', bookings: 'Bookings', collections: 'Collections', demands: 'Demand Letters', legal: 'Legal Documents', cvfcalc: 'Inventory & Pricing', callList: 'Prioritized Call List', tasks: 'Tasks', import: 'Bulk Import', approvals: 'Discount Approvals', plans: 'Payment Plans', scoring: 'Lead Scoring Rules', automation: 'Automation Rules', templates: 'Message Templates', partners: 'Channel Partners', commissions: 'Commissions', slaBoard: 'SLA Heat-Board', chatbot: 'Website Chat Widget', inbox: 'WhatsApp Inbox', broadcasts: 'WhatsApp Broadcasts', waAutomations: 'WhatsApp Auto-Replies', waTemplates: 'WhatsApp Templates', waAnalytics: 'WhatsApp Analytics', waCanned: 'WhatsApp Canned Replies', emailTemplates: 'Email Templates', emailCampaigns: 'Email Campaigns', emailDesign: 'Email Template Designer', preview: 'Preview Roles', onboarding: 'Welcome & Setup', workflows: 'Lead Journey Builder', journeyMsgs: 'Journey Stage Messages', health: 'System & Integration Health', audit: 'Audit Log', users: 'Users & Roles', portal: 'Partner Portal', profile: 'Account Settings', access: 'Roles & Access', integrations: 'Integrations', reports: 'Reports & Analytics', webforms: 'Website Form Builder', webchatbot: 'Website Chatbot Builder' };
 
   function applyTheme(t) { document.documentElement.setAttribute('data-theme', t); localStorage.setItem('crm_theme', t); }
   applyTheme(localStorage.getItem('crm_theme') || 'light');
@@ -174,8 +178,9 @@
 
   function renderLogin() {
     const app = document.getElementById('app');
-    const email = el('input', { class: 'input', type: 'email', value: 'admin@crm.local', 'data-testid': 'login-email' });
-    const pass = el('input', { class: 'input', type: 'password', value: 'Admin@12345', 'data-testid': 'login-password' });
+    let __pf = null; try { __pf = JSON.parse(sessionStorage.getItem('demo_prefill') || 'null'); } catch (e) {}
+    const email = el('input', { class: 'input', type: 'email', value: (__pf && __pf.email) || 'admin@crm.local', 'data-testid': 'login-email' });
+    const pass = el('input', { class: 'input', type: 'password', value: (__pf && __pf.pass) || 'Admin@12345', 'data-testid': 'login-password' });
     const btn = el('button', { class: 'btn btn--primary', style: 'width:100%;height:40px;margin-top:6px', 'data-testid': 'login-submit' }, 'Sign in');
 
     async function submit(e) {
@@ -183,7 +188,7 @@
       btn.disabled = true; btn.textContent = 'Signing in…';
       try {
         const res = await api.login(email.value.trim(), pass.value);
-        setToken(res.token); state.user = res.user; sessionStorage.removeItem('crm_homed'); sessionStorage.removeItem('crm_onboard_checked'); sessionStorage.removeItem('crm_admin_token');
+        setToken(res.token); state.user = res.user; sessionStorage.removeItem('crm_homed'); sessionStorage.removeItem('crm_onboard_checked'); sessionStorage.removeItem('crm_admin_token'); sessionStorage.removeItem('demo_prefill');
         toast('Welcome back, ' + res.user.name.split(' ')[0], 'success');
         location.hash = '#/dashboard';
       } catch (err) {
@@ -214,7 +219,9 @@
           el('div', { class: 'field' }, el('label', {}, 'Password'), pass),
           btn,
           el('div', { class: 'demo-hint' }, el('a', { href: '#/forgot', 'data-testid': 'login-forgot' }, 'Forgot password?')),
-          el('div', { class: 'demo-hint' }, 'Demo: admin@crm.local / Admin@12345 · priya@crm.local / Demo@12345')
+          sessionStorage.getItem('demo_mode') === '1'
+            ? el('div', { class: 'demo-hint' }, el('a', { href: '#/testenv', 'data-testid': 'login-back-testenv' }, '← Back to Test Environment'))
+            : el('div', { class: 'demo-hint' }, 'Demo: admin@crm.local / Admin@12345 · priya@crm.local / Demo@12345')
         ))
     ));
   }
@@ -262,7 +269,7 @@
     return view;
   }
 
-  function logout() { api.post('/auth/logout').catch(() => {}); setToken(null); state.user = null; sessionStorage.removeItem('crm_homed'); sessionStorage.removeItem('crm_onboard_checked'); sessionStorage.removeItem('crm_admin_token'); document.getElementById('imp-banner')?.remove(); location.hash = '#/login'; }
+  function logout() { api.post('/auth/logout').catch(() => {}); setToken(null); state.user = null; sessionStorage.removeItem('crm_homed'); sessionStorage.removeItem('crm_onboard_checked'); sessionStorage.removeItem('crm_admin_token'); sessionStorage.removeItem('demo_mode'); sessionStorage.removeItem('demo_prefill'); document.getElementById('imp-banner')?.remove(); document.getElementById('demo-switcher')?.remove(); location.hash = '#/login'; }
 
   function paletteDestinations() {
     const dests = [];
@@ -281,6 +288,7 @@
     const hp = hashParts();
     if (hp.route === 'forgot') { document.getElementById('imp-banner')?.remove(); renderForgot(); return; }
     if (hp.route === 'reset') { document.getElementById('imp-banner')?.remove(); renderReset(hp.query); return; }
+    if (hp.route === 'testenv') { document.getElementById('imp-banner')?.remove(); if (CRM.pages.testenv) CRM.pages.testenv(); return; }
     if (!token()) { document.getElementById('imp-banner')?.remove(); renderLogin(); return; }
     if (!state.user) {
       try { const res = await api.me(); state.user = res.user; }
@@ -321,6 +329,7 @@
     }
     const view = renderShell(route);
     CRM.renderImpersonationBanner();
+    if (CRM.renderDemoSwitcher) CRM.renderDemoSwitcher();
     if (CRM.renderBell) CRM.renderBell();
     const page = CRM.pages[route];
     if (!page) { view.innerHTML = ''; view.appendChild(el('div', { class: 'empty' }, el('i', { class: 'fa-solid fa-compass' }), el('div', {}, 'Page not found'))); return; }

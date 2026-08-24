@@ -80,15 +80,23 @@ class BookingService
         }
 
         if ($plot && ! in_array($plot->status, ['sold'])) {
-            $plot->update(['status' => 'booked', 'held_by_lead_id' => $lead->id, 'hold_expires_at' => null]);
+            $plot->update(['status' => 'sold', 'held_by_lead_id' => $lead->id, 'hold_expires_at' => null]);
         }
 
         // Auto-send booking form (M1.2)
         $formUrl = $appUrl.'/booking/'.$token;
-        $this->whatsapp->sendAuto($lead, "Congratulations {$lead->name}! Please complete your booking form: {$formUrl}\nToken amount: ₹".\App\Support\Money::group($tokenAmount), 'booking_form', [$lead->name, $formUrl, \App\Support\Money::group($tokenAmount)]);
-        if ($lead->email) {
-            $this->email->send($lead, "Booking initiated · {$ref}", "Hi {$lead->name},\n\nWelcome aboard! Complete your booking form here: {$formUrl}\nToken/EOI amount: ₹".\App\Support\Money::group($tokenAmount)."\nPayment link: {$booking->payment_link}");
-        }
+        $this->whatsapp->sendAuto($lead, "Congratulations {$lead->name}! Please complete your booking form: {$formUrl}\nToken amount: ₹".\App\Support\Money::group($tokenAmount), 'booking_form_request', [$lead->name, $formUrl, \App\Support\Money::group($tokenAmount)]);
+        $this->email->send(
+    $lead,
+    "Complete your Central Vista Farms booking form",
+    "<p>Hi {$lead->name},</p>
+    <p>Congratulations on moving forward with <strong>Central Vista Farms</strong>.</p>
+    <p>Please complete your booking form here: <a href=\"{$formUrl}\">Complete Booking Form</a></p>
+    <p><strong>Token / EOI Amount:</strong> ₹".\App\Support\Money::group($tokenAmount)."</p>
+    <p><strong>Payment Link:</strong> <a href=\"{$booking->payment_link}\">Pay Now</a></p>
+    <p>If you need any assistance, simply reply to this email.</p>
+    <p>Regards,<br>Central Vista Farms Team</p>"
+);
 
         // Post-sales handover + record lock (M1.4)
         $lead->forceFill(['locked' => true, 'locked_at' => now()])->save();

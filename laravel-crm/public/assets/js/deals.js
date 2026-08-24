@@ -45,6 +45,9 @@
     planSel.addEventListener('change', () => f.payment_plan_id = planSel.value || null);
     const reason = el('input', { class: 'input', placeholder: 'Discount reason (required if >5%)', 'data-testid': 'cs-reason' });
     reason.addEventListener('input', () => f.discount_reason = reason.value);
+    const repSel = el('select', { class: 'select', 'data-testid': 'cs-rep' }, el('option', { value: '' }, 'Sold by (Post-Sales Rep)…'));
+    repSel.addEventListener('change', () => f.sold_by = repSel.value || null);
+    api.get('/reps').then(r => (r.reps || []).forEach(u => repSel.appendChild(el('option', { value: u.id }, u.name)))).catch(() => {});
     const warn = el('div', { class: 'help', style: 'display:none;color:var(--warm)' }, '⚠ Discounts above 5% require manager approval before a proposal can be generated.');
 
     const create = el('button', { class: 'btn btn--primary', 'data-testid': 'cs-create' }, el('i', { class: 'fa-solid fa-file-invoice' }), 'Create Cost Sheet');
@@ -56,6 +59,7 @@
           registration_charges: Number(f.registration_charges || 0), maintenance_charges: Number(f.maintenance_charges || 0),
           other_charges: Number(f.other_charges || 0), discount_pct: Number(f.discount_pct || 0),
           discount_reason: f.discount_reason || null, payment_plan_id: f.payment_plan_id || null,
+          sold_by: f.sold_by || null,
         });
         toast('Cost sheet created', 'success'); reload();
       } catch (err) { toast(err.message, 'error'); }
@@ -67,6 +71,7 @@
       el('div', { class: 'form-row' }, el('div', { class: 'field' }, el('label', {}, 'Registration (₹)'), num('registration_charges', '80000')), el('div', { class: 'field' }, el('label', {}, 'Maintenance (₹)'), num('maintenance_charges', '120000'))),
       el('div', { class: 'form-row' }, el('div', { class: 'field' }, el('label', {}, 'Other Charges (₹)'), num('other_charges', '0')), el('div', { class: 'field' }, el('label', {}, 'Discount %'), num('discount_pct', '0'))),
       el('div', { class: 'field' }, el('label', {}, 'Payment Plan'), planSel),
+      el('div', { class: 'field' }, el('label', {}, 'Sold by (Post-Sales Rep)'), repSel),
       el('div', { class: 'field' }, el('label', {}, 'Discount Reason'), reason),
       warn,
       el('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin-top:8px' },
@@ -78,6 +83,26 @@
     const pendingDiscount = cs.discount_status === 'pending';
     const share = el('button', { class: 'btn btn--sm', 'data-testid': 'cs-share-' + cs.id, onclick: async () => { await api.post('/cost-sheets/' + cs.id + '/share'); toast('Shared with lead', 'success'); reload(); } }, el('i', { class: 'fa-solid fa-paper-plane' }), 'Share');
     const gen = el('button', { class: 'btn btn--sm btn--primary', 'data-testid': 'cs-proposal-' + cs.id, disabled: pendingDiscount ? 'disabled' : null, onclick: async () => { try { await api.post('/cost-sheets/' + cs.id + '/proposal'); toast('Proposal generated', 'success'); reload(); } catch (e) { toast(e.message, 'error'); } } }, el('i', { class: 'fa-solid fa-file-signature' }), 'Generate Proposal');
+    const pdf = el('button', { class: 'btn btn--sm', 'data-testid': 'cs-pdf-' + cs.id, onclick: async () => {
+      pdf.disabled = true;
+      try {
+        const r = await fetch(CRM.API + '/cost-sheets/' + cs.id + '/pdf', { headers: { Authorization: 'Bearer ' + CRM.token() } });
+        if (!r.ok) throw new Error('Could not generate PDF');
+        const b = await r.blob(); const u = URL.createObjectURL(b);
+        const a = document.createElement('a'); a.href = u; a.download = 'cost-sheet-' + cs.id + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
+      } catch (e) { toast(e.message, 'error'); }
+      pdf.disabled = false;
+    } }, el('i', { class: 'fa-solid fa-file-pdf' }), 'PDF');
+    const xls = el('button', { class: 'btn btn--sm', 'data-testid': 'cs-excel-' + cs.id, onclick: async () => {
+      xls.disabled = true;
+      try {
+        const r = await fetch(CRM.API + '/cost-sheets/' + cs.id + '/excel', { headers: { Authorization: 'Bearer ' + CRM.token() } });
+        if (!r.ok) throw new Error('Could not generate Excel');
+        const b = await r.blob(); const u = URL.createObjectURL(b);
+        const a = document.createElement('a'); a.href = u; a.download = 'cost-sheet-' + cs.id + '.xlsx'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
+      } catch (e) { toast(e.message, 'error'); }
+      xls.disabled = false;
+    } }, el('i', { class: 'fa-solid fa-file-excel' }), 'Excel');
     return el('div', { class: 'card', 'data-testid': 'cost-sheet-' + cs.id, style: 'margin-bottom:12px' },
       el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' },
         el('b', {}, 'Total ' + money(cs.total)), bandBadge(cs)),
@@ -85,8 +110,9 @@
         line('Base', money(cs.base_price)), line('GST (' + cs.gst_rate + '%)', money(cs.gst_amount)),
         line('Registration', money(cs.registration_charges)), line('Maintenance', money(cs.maintenance_charges)),
         line('Discount', cs.discount_amount ? '-' + money(cs.discount_amount) + ' (' + cs.discount_pct + '%)' : '—'),
-        line('Plan', cs.payment_plan ? cs.payment_plan.name : '—')),
-      el('div', { style: 'display:flex;gap:8px;margin-top:12px' }, share, gen));
+        line('Plan', cs.payment_plan ? cs.payment_plan.name : '—'),
+        line('Sold by', cs.sold_by ? (cs.sold_by.name || '—') : '—')),
+      el('div', { style: 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap' }, share, pdf, xls, gen));
   }
 
   function proposalCard(p, reload) {
@@ -300,11 +326,12 @@
   function milestoneRow(m, canManage, refresh) {
     const colors = { pending: 'var(--text-3)', due: 'var(--warm)', partial: 'var(--accent)', paid: 'var(--won)', overdue: 'var(--hot)' };
     const out = (m.amount - m.paid_amount);
-    const actions = el('div', {});
-    if (canManage && out > 0 && m.status !== 'paid') actions.appendChild(el('button', { class: 'btn btn--sm btn--primary', 'data-testid': 'ms-pay-' + m.id, onclick: () => milestonePayModal(m, refresh) }, 'Pay'));
+    const actions = el('div', { style: 'display:flex;gap:6px' });
+    if (canManage && out > 0 && m.status !== 'paid') actions.appendChild(el('button', { class: 'btn btn--sm btn--primary', 'data-testid': 'ms-pay-' + m.id, onclick: () => milestonePayModal(m, refresh) }, 'Mark Received'));
+    if (canManage && m.status === 'paid') actions.appendChild(el('button', { class: 'btn btn--sm', 'data-testid': 'ms-undo-' + m.id, onclick: async () => { if (!confirm('Undo this received payment?')) return; try { await api.post('/milestones/' + m.id + '/unpay'); toast('Payment undone', 'success'); refresh(); } catch (e) { toast(e.message, 'error'); } } }, el('i', { class: 'fa-solid fa-rotate-left' }), 'Undo'));
     return el('div', { class: 'row', 'data-testid': 'milestone-' + m.id, style: 'display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)' },
       el('div', {}, el('div', {}, m.label, el('span', { style: 'color:var(--text-3);font-size:11px;margin-left:6px' }, m.pct + '%')),
-        el('div', { style: 'font-size:11px;color:var(--text-3)' }, m.due_at ? ('Due ' + new Date(m.due_at).toLocaleDateString()) : '')),
+        el('div', { style: 'font-size:11px;color:var(--text-3)' }, (m.due_at ? ('Due ' + new Date(m.due_at).toLocaleDateString()) : '') + (m.received_at ? ' · Received ' + new Date(m.received_at).toLocaleDateString() : '') + (m.notes ? ' · ' + m.notes : ''))),
       el('div', { style: 'display:flex;gap:10px;align-items:center' },
         el('b', {}, money(m.amount)),
         el('span', { class: 'chip', style: 'color:' + (colors[m.status] || 'var(--text-2)') }, m.status),
@@ -318,12 +345,16 @@
     const methodSel = el('select', { class: 'select', 'data-testid': 'ms-method' }, ...['neft', 'upi', 'cheque', 'cash', 'razorpay', 'online'].map(x => el('option', { value: x }, x)));
     methodSel.addEventListener('change', () => f.method = methodSel.value);
     const ref = el('input', { class: 'input', placeholder: 'Reference', 'data-testid': 'ms-ref' }); ref.addEventListener('input', () => f.reference = ref.value);
-    const save = el('button', { class: 'btn btn--primary', 'data-testid': 'ms-pay-save' }, 'Record Payment');
-    const mo = modal({ title: 'Pay ' + m.label, bodyNode: el('div', {},
+    const notes = el('input', { class: 'input', placeholder: 'Notes (optional)', 'data-testid': 'ms-notes' }); notes.addEventListener('input', () => f.notes = notes.value);
+    const rdate = el('input', { class: 'input', type: 'date', value: new Date().toISOString().slice(0, 10), 'data-testid': 'ms-rdate' }); rdate.addEventListener('input', () => f.received_at = rdate.value);
+    const save = el('button', { class: 'btn btn--primary', 'data-testid': 'ms-pay-save' }, 'Mark Received');
+    const mo = modal({ title: 'Mark Received · ' + m.label, bodyNode: el('div', {},
       el('div', { class: 'field' }, el('label', {}, 'Amount (₹)'), amt),
+      el('div', { class: 'field' }, el('label', {}, 'Received on'), rdate),
       el('div', { class: 'field' }, el('label', {}, 'Method'), methodSel),
-      el('div', { class: 'field' }, el('label', {}, 'Reference'), ref)), footNodes: [el('button', { class: 'btn', onclick: () => mo.close() }, 'Cancel'), save] });
-    save.addEventListener('click', async () => { try { await api.post('/milestones/' + m.id + '/pay', { amount: Number(f.amount), method: f.method, reference: f.reference }); toast('Payment recorded', 'success'); mo.close(); refresh(); } catch (e) { toast(e.message, 'error'); } });
+      el('div', { class: 'field' }, el('label', {}, 'Reference'), ref),
+      el('div', { class: 'field' }, el('label', {}, 'Notes'), notes)), footNodes: [el('button', { class: 'btn', onclick: () => mo.close() }, 'Cancel'), save] });
+    save.addEventListener('click', async () => { try { await api.post('/milestones/' + m.id + '/pay', { amount: Number(f.amount), method: f.method, reference: f.reference, received_at: f.received_at || rdate.value, notes: f.notes || null }); toast('Payment marked received', 'success'); mo.close(); refresh(); } catch (e) { toast(e.message, 'error'); } });
   }
 
   function agreementCard(a, canManage, refresh) {
@@ -413,6 +444,12 @@
     view.appendChild(el('div', { class: 'aging-strip', 'data-testid': 'aging-buckets' },
       ...[['Current', 'current', 0], ['0–30 days', '0_30', 0], ['31–60 days', '31_60', 0], ['61–90 days', '61_90', 1], ['90 days+', '90_plus', 1]].map(([l, k, hot]) =>
         el('div', { class: 'aging-cell' + (hot && (ag[k] || 0) > 0 ? ' aging-cell--hot' : '') }, el('div', { class: 'l' }, l), el('div', { class: 'v' }, money(ag[k] || 0))))));
+    if ((d.due_soon || []).length) {
+      view.appendChild(el('div', { class: 'section-title' }, 'Due soon (next 30 days)'));
+      const dsb = el('tbody', { 'data-testid': 'collections-duesoon' });
+      d.due_soon.forEach(m => dsb.appendChild(el('tr', {}, el('td', { class: 'mono' }, m.booking_ref || '—'), el('td', {}, m.label), el('td', {}, money(m.outstanding)), el('td', {}, el('span', { class: 'chip', style: 'color:var(--warm)' }, 'in ' + m.days_to_due + 'd')))));
+      view.appendChild(el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Booking'), el('th', {}, 'Milestone'), el('th', {}, 'Amount'), el('th', {}, 'Due in'))), dsb)));
+    }
     view.appendChild(el('div', { class: 'section-title' }, 'Overdue milestones'));
     if (!(d.overdue_milestones || []).length) { view.appendChild(el('div', { class: 'empty' }, el('i', { class: 'fa-solid fa-circle-check' }), el('div', {}, 'Nothing overdue'))); return; }
     const tbody = el('tbody', { 'data-testid': 'collections-overdue' });
